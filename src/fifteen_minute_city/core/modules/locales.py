@@ -17,6 +17,7 @@ from fifteen_minute_city.constants import ANALYSIS_VERSION, SERVICE_CATEGORIES
 from fifteen_minute_city.core.modules.exceptions import ServiceNotSupportedError
 from fifteen_minute_city.db.pipelines.algorithm_pipeline import AlgorithmPipeline
 from fifteen_minute_city.domain.models import OriginSet
+from fifteen_minute_city.infrastructure.cnes_services import load_cnes_health_services
 from fifteen_minute_city.infrastructure.origins import load_population_grid
 from fifteen_minute_city.infrastructure.osm.graph import (
     OSMGraphArtifact,
@@ -72,6 +73,7 @@ class Region:
         self._boundary_source: str | None = None
         self._boundary: gpd.GeoDataFrame | None = None
         self._population_origins: OriginSet | None = None
+        self._service_source_metadata: dict = {}
 
     def build_graph(self) -> nx.MultiDiGraph:
         self._start_time = time.time()
@@ -152,9 +154,16 @@ class Region:
         self,
         categories: list[str] | None = None,
         categories_config: dict[str, list[tuple[str, str]]] | None = None,
+        *,
+        cnes_health_path: str | Path | None = None,
+        max_snap_distance_m: float = 250.0,
     ) -> dict[str, list[int]]:
         available_categories = categories_config or SERVICE_CATEGORIES
-        selected_categories = categories or list(available_categories)
+        selected_categories = categories or (
+            ["health"] if cnes_health_path is not None else list(available_categories)
+        )
+        if cnes_health_path is not None and selected_categories != ["health"]:
+            raise ValueError("O experimento CNES aceita somente --services health")
 
         unsupported_categories = set(selected_categories) - set(available_categories)
         if unsupported_categories:
@@ -171,13 +180,26 @@ class Region:
         if self.__graph is None or self._graph_artifact is None:
             raise RuntimeError("build_graph() must be called before locating services")
 
-        loaded_services = load_services_from_pbf(
-            self.__graph,
-            self._graph_artifact.region_pbf_path,
-            selected_config,
-        )
+        if cnes_health_path is not None:
+            if self._boundary is None:
+                raise RuntimeError("Municipality boundary is unavailable")
+            loaded_services, report = load_cnes_health_services(
+                self.__graph,
+                Path(cnes_health_path),
+                self._boundary,
+                max_snap_distance_m=max_snap_distance_m,
+            )
+            self._service_source_metadata = {"health_service_registry": report}
+            logger.info("Health services loaded from CNES")
+        else:
+            loaded_services = load_services_from_pbf(
+                self.__graph,
+                self._graph_artifact.region_pbf_path,
+                selected_config,
+            )
+            self._service_source_metadata = {}
+            logger.info("Services extracted from the municipal PBF")
         self.__services = loaded_services.nodes_by_category
-        logger.info("Services extracted from the municipal PBF")
         if self.pipeline and self.execution_id:
             self.pipeline.save_services_from_organizer(
                 self.execution_id,
@@ -245,6 +267,7 @@ class Region:
             population_origins=self._population_origins,
             include_details=include_details or self.pipeline is not None,
             metadata={
+                **self._service_source_metadata,
                 "analysis_version": ANALYSIS_VERSION,
                 "locale": self.locale,
                 "network_type": self.network_type,
@@ -257,7 +280,9 @@ class Region:
                         for filters in self._service_categories.values()
                         for _osm_key, osm_value in filters
                     )
-                ),
+                )
+                if not self._service_source_metadata
+                else ["cnes"],
                 "boundary_source": self._boundary_source,
                 "pbf_source": str(self.settings.pbf_path) if self.settings else None,
                 "pbf_checksum": (
