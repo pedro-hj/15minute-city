@@ -100,6 +100,10 @@ O PBF continua fornecendo a rede caminhável; neste modo os destinos de saúde
 vêm exclusivamente do `health.geojson`, sem somar os serviços OSM.
 As demais categorias ficam fora deste experimento.
 
+O [piloto de alimentação por CNPJ](CNPJ_FOOD_EXPERIMENT.md) também permite
+combinar as duas fontes usando `--services health food`, `--cnes-health` e
+`--cnpj-food`. Os comandos abaixo continuam testando somente saúde.
+
 Linux:
 
 ```bash

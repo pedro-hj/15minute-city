@@ -87,6 +87,11 @@ uv run fifteen-minute-city-cnes-health --municipio 3541000 \
 O JSON completo do script original pode ser importado com `--input`.
 Na análise, use `--services health --cnes-health CAMINHO/health.geojson`.
 
+O [piloto de alimentação por CNPJ](docs/CNPJ_FOOD_EXPERIMENT.md) consulta
+gratuitamente a busca municipal do Minha Receita, inclui restaurantes e bares
+e separa candidatos pendentes, excluídos e pontos fixos com referência informada.
+Use `fifteen-minute-city-cnpj-food` para a coleta e `--cnpj-food` para a análise.
+
 ### Formato da saída
 
 O modo padrão é o `simple`. Ele mostra somente a localização solicitada e os

@@ -17,13 +17,16 @@ from fifteen_minute_city.constants import ANALYSIS_VERSION, SERVICE_CATEGORIES
 from fifteen_minute_city.core.modules.exceptions import ServiceNotSupportedError
 from fifteen_minute_city.db.pipelines.algorithm_pipeline import AlgorithmPipeline
 from fifteen_minute_city.domain.models import OriginSet
-from fifteen_minute_city.infrastructure.cnes_services import load_cnes_health_services
+from fifteen_minute_city.infrastructure.cnes_services import load_registry_services
 from fifteen_minute_city.infrastructure.origins import load_population_grid
 from fifteen_minute_city.infrastructure.osm.graph import (
     OSMGraphArtifact,
     load_or_build_osm_graph,
 )
-from fifteen_minute_city.infrastructure.osm.services import load_services_from_pbf
+from fifteen_minute_city.infrastructure.osm.services import (
+    ServiceLoadResult,
+    load_services_from_pbf,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -156,14 +159,20 @@ class Region:
         categories_config: dict[str, list[tuple[str, str]]] | None = None,
         *,
         cnes_health_path: str | Path | None = None,
+        cnpj_food_path: str | Path | None = None,
         max_snap_distance_m: float = 250.0,
     ) -> dict[str, list[int]]:
         available_categories = categories_config or SERVICE_CATEGORIES
-        selected_categories = categories or (
-            ["health"] if cnes_health_path is not None else list(available_categories)
-        )
-        if cnes_health_path is not None and selected_categories != ["health"]:
-            raise ValueError("O experimento CNES aceita somente --services health")
+        registries = {}
+        if cnes_health_path is not None:
+            registries["health"] = ("cnes", Path(cnes_health_path))
+        if cnpj_food_path is not None:
+            registries["food"] = ("cnpj_food", Path(cnpj_food_path))
+        selected_categories = categories or list(registries or available_categories)
+        if registries and set(selected_categories) != set(registries):
+            raise ValueError(
+                "O experimento aceita somente --services " + " ".join(registries)
+            )
 
         unsupported_categories = set(selected_categories) - set(available_categories)
         if unsupported_categories:
@@ -180,17 +189,26 @@ class Region:
         if self.__graph is None or self._graph_artifact is None:
             raise RuntimeError("build_graph() must be called before locating services")
 
-        if cnes_health_path is not None:
+        if registries:
             if self._boundary is None:
                 raise RuntimeError("Municipality boundary is unavailable")
-            loaded_services, report = load_cnes_health_services(
-                self.__graph,
-                Path(cnes_health_path),
-                self._boundary,
-                max_snap_distance_m=max_snap_distance_m,
+            loaded_services = ServiceLoadResult(
+                nodes_by_category={}, services_by_category={}
             )
-            self._service_source_metadata = {"health_service_registry": report}
-            logger.info("Health services loaded from CNES")
+            self._service_source_metadata = {}
+            for category, (source, path) in registries.items():
+                loaded, report = load_registry_services(
+                    self.__graph,
+                    path,
+                    self._boundary,
+                    category=category,
+                    source=source,
+                    max_snap_distance_m=max_snap_distance_m,
+                )
+                loaded_services.nodes_by_category.update(loaded.nodes_by_category)
+                loaded_services.services_by_category.update(loaded.services_by_category)
+                self._service_source_metadata[f"{category}_service_registry"] = report
+                logger.info("%s services loaded from %s", category, source)
         else:
             loaded_services = load_services_from_pbf(
                 self.__graph,
@@ -282,7 +300,10 @@ class Region:
                     )
                 )
                 if not self._service_source_metadata
-                else ["cnes"],
+                else [
+                    report["source"]
+                    for report in self._service_source_metadata.values()
+                ],
                 "boundary_source": self._boundary_source,
                 "pbf_source": str(self.settings.pbf_path) if self.settings else None,
                 "pbf_checksum": (

@@ -236,7 +236,7 @@ def prepare_geojson(snapshot: dict, code: str) -> dict:
     }
 
 
-def write_map(path: Path, collection: dict) -> None:
+def write_map(path: Path, collection: dict, *, category: str = "health") -> None:
     """Standalone inspection map; points are embedded, tiles need internet."""
     data = json.dumps(collection, ensure_ascii=False, allow_nan=False).replace(
         "<", "\\u003c"
@@ -270,6 +270,20 @@ const layer = L.geoJSON(data, {onEachFeature(feature, marker) {
 if(data.features.length) map.fitBounds(layer.getBounds(),{padding:[20,20]});
 </script></html>
 """
+    if category == "food":
+        template = template.replace("Saúde — CNES", "Alimentação — CNPJ")
+        template = template.replace(
+            "Estabelecimentos de saúde · CNES", "Alimentação · CNPJ · pontos aprovados"
+        )
+        template = template.replace(
+            "Estabelecimentos: CNES/Ministério da Saúde",
+            "Estabelecimentos: RFB/Minha Receita · referências informadas",
+        )
+        template = template.replace("'CNES: '+p.codigo_cnes", "'Situação: '+p.status")
+        template = template.replace(
+            "'Tipo de unidade: '+(p.codigo_tipo_unidade??'Não informado')",
+            "'Fonte do local: '+p.fonte",
+        )
     path.write_text(template.replace("__DATA__", data), encoding="utf-8")
 
 

@@ -100,7 +100,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Experimental: use a prepared CNES health.geojson instead of OSM POIs",
     )
-    parser.add_argument("--cnes-max-snap-distance-m", type=float, default=250.0)
+    parser.add_argument(
+        "--cnes-max-snap-distance-m",
+        "--service-max-snap-distance-m",
+        type=float,
+        default=250.0,
+    )
+    parser.add_argument(
+        "--cnpj-food",
+        type=Path,
+        help="Experimental: use approved CNPJ food.geojson points",
+    )
     parser.add_argument(
         "--output", type=Path, help="Path where the result will be saved"
     )
@@ -164,8 +174,20 @@ def format_output(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.cnes_health is not None and args.services not in (None, ["health"]):
-        parser.error("--cnes-health aceita somente --services health")
+    registry_categories = []
+    if args.cnes_health is not None:
+        registry_categories.append("health")
+    if args.cnpj_food is not None:
+        registry_categories.append("food")
+    if (
+        registry_categories
+        and args.services is not None
+        and set(args.services) != set(registry_categories)
+    ):
+        parser.error(
+            "As fontes informadas aceitam somente --services "
+            + " ".join(registry_categories)
+        )
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
@@ -185,7 +207,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         boundary_path=args.boundary,
     )
     region.build_graph()
-    if args.cnes_health is not None:
+    if args.cnpj_food is not None:
+        region.locate_services(
+            registry_categories,
+            cnes_health_path=args.cnes_health,
+            cnpj_food_path=args.cnpj_food,
+            max_snap_distance_m=args.cnes_max_snap_distance_m,
+        )
+    elif args.cnes_health is not None:
         region.locate_services(
             ["health"],
             cnes_health_path=args.cnes_health,
