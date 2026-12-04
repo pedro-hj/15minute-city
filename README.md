@@ -73,6 +73,25 @@ As categorias podem ser restringidas com:
 
 Use `uv run fifteen-minute-city --help` para consultar todas as opções.
 
+### Experimento: saúde pelo CNES
+
+O piloto de Praia Grande/SP permite consultar as unidades de saúde com o fluxo
+do `api-cnpj.py`, gerar GeoJSON e mapa HTML e usar esses pontos como destinos
+na rede OSM. Consulte os [comandos para Linux e PowerShell](docs/CNES_HEALTH_EXPERIMENT.md).
+
+```bash
+uv run fifteen-minute-city-cnes-health --municipio 3541000 \
+  --output-dir data/input/cnes/praia-grande-piloto
+```
+
+O JSON completo do script original pode ser importado com `--input`.
+Na análise, use `--services health --cnes-health CAMINHO/health.geojson`.
+
+O [piloto de alimentação por CNPJ](docs/CNPJ_FOOD_EXPERIMENT.md) consulta
+gratuitamente a busca municipal do Minha Receita, inclui restaurantes e bares
+e separa candidatos pendentes, excluídos e pontos fixos com referência informada.
+Use `fifteen-minute-city-cnpj-food` para a coleta e `--cnpj-food` para a análise.
+
 ### Formato da saída
 
 O modo padrão é o `simple`. Ele mostra somente a localização solicitada e os

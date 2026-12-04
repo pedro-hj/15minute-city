@@ -20,6 +20,11 @@ SERVICE_CATEGORIES: dict[str, list[tuple[str, str]]] = {
         ("amenity", "school"),
     ],
     "food": [
+        ("amenity", "restaurant"),
+        ("amenity", "fast_food"),
+        ("amenity", "cafe"),
+        ("amenity", "bar"),
+        ("amenity", "pub"),
         ("shop", "supermarket"),
         ("shop", "convenience"),
         ("shop", "bakery"),
